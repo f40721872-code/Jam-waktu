@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Jam · Tata Surya</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #05080f;
+            font-family: 'Segoe UI', 'Poppins', system-ui, sans-serif;
+            height: 100vh;
+            width: 100vw;
+            color: #fff;
+        }
+
+        /* Canvas latar */
+        #canvasBg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        /* Konten jam di atas canvas */
+        .jam-wrapper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none; /* biar tidak mengganggu klik (opsional) */
+        }
+
+        .jam-card {
+            background: rgba(8, 14, 30, 0.35);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            border-radius: 3.5rem;
+            padding: 2.8rem 3.5rem;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), inset 0 0 60px rgba(100, 180, 255, 0.05);
+            min-width: 320px;
+            pointer-events: auto;
+            transition: transform 0.3s ease;
+        }
+
+        .jam-card:hover {
+            transform: scale(1.02);
+        }
+
+        .waktu-utama {
+            display: flex;
+            justify-content: center;
+            align-items: baseline;
+            gap: 0.2rem;
+            font-size: clamp(4.5rem, 18vw, 9rem);
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-shadow: 0 0 40px rgba(70, 150, 255, 0.3), 0 0 80px rgba(70, 150, 255, 0.1);
+            color: #f0f8ff;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .waktu-utama .detik {
+            font-size: clamp(2.8rem, 10vw, 5rem);
+            opacity: 0.7;
+            color: #b0d0ff;
+            text-shadow: 0 0 20px rgba(100, 180, 255, 0.2);
+        }
+
+        .waktu-utama .titik {
+            color: rgba(180, 215, 255, 0.3);
+            font-weight: 300;
+            animation: kedip 1s step-end infinite;
+            margin: 0 0.1rem;
+        }
+
+        .periode {
+            font-size: 1.6rem;
+            font-weight: 300;
+            color: #7aaaff;
+            margin-left: 0.4rem;
+            letter-spacing: 0.1em;
+            align-self: flex-start;
+            margin-top: 0.4rem;
+        }
+
+        .tanggal {
+            margin-top: 1.2rem;
+            font-size: clamp(1.2rem, 3.5vw, 1.8rem);
+            font-weight: 400;
+            color: #b0cef0;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding-top: 1rem;
+            letter-spacing: 0.04em;
+            text-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+
+        @keyframes kedip {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.05; }
+        }
+
+        /* Responsif */
+        @media (max-width: 600px) {
+            .jam-card {
+                padding: 2rem 1.5rem;
+                border-radius: 2.5rem;
+                min-width: unset;
+                width: 92%;
+            }
+            .periode {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Canvas untuk background tata surya -->
+    <canvas id="canvasBg"></canvas>
+
+    <!-- Jam di atas -->
+    <div class="jam-wrapper">
+        <div class="jam-card">
+            <div class="waktu-utama" id="jamDisplay">
+                <span id="jam">--</span>
+                <span class="titik">:</span>
+                <span id="menit">--</span>
+                <span class="titik">:</span>
+                <span class="detik" id="detik">--</span>
+                <span class="periode" id="periodeLabel">AM</span>
+            </div>
+            <div class="tanggal" id="tanggalLabel">Senin, 1 Jan 2026</div>
+        </div>
+    </div>
+
+    <script>
+        // ========================
+        // 1. ANIMASI TATA SURYA (CANVAS)
+        // ========================
+        const canvas = document.getElementById('canvasBg');
+        const ctx = canvas.getContext('2d');
+
+        let W, H;
+
+        function resize() {
+            W = canvas.width = window.innerWidth;
+            H = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Kumpulan bintang
+        const stars = [];
+        const NUM_STARS = 350;
+        for (let i = 0; i < NUM_STARS; i++) {
+            stars.push({
+                x: Math.random() * W,
+                y: Math.random() * H,
+                r: Math.random() * 1.8 + 0.5,
+                brightness: Math.random() * 0.7 + 0.3,
+                twinkleSpeed: 0.5 + Math.random() * 2,
+                phase: Math.random() * 2 * Math.PI
+            });
+        }
+
+        // Planet: [radius, jarak dari pusat, kecepatan sudut, warna, ukuran]
+        const planets = [
+            { dist: 80, speed: 0.012, size: 8, color: '#d4a373' },   // Merkurius
+            { dist: 130, speed: 0.008, size: 12, color: '#e9c46a' },  // Venus
+            { dist: 190, speed: 0.006, size: 14, color: '#6a994e' },  // Bumi
+            { dist: 260, speed: 0.0045, size: 10, color: '#bc6c25' }, // Mars
+            { dist: 350, speed: 0.003, size: 26, color: '#d4a373' },  // Jupiter
+            { dist: 440, speed: 0.0022, size: 22, color: '#e3d5ca' }, // Saturnus
+            { dist: 530, speed: 0.0016, size: 18, color: '#a7c957' }, // Uranus
+            { dist: 620, speed: 0.0012, size: 16, color: '#4a7c59' }  // Neptunus
+        ];
+
+        // Posisi sudut awal acak
+        planets.forEach(p => p.angle = Math.random() * 2 * Math.PI);
+
+        // Matahari (pusat)
+        const sunX = W / 2;
+        const sunY = H / 2;
+        let sunRadius = Math.min(W, H) * 0.07;
+
+        // Nebula / awan kosmis (beberapa titik warna)
+        const nebula = [];
+        for (let i = 0; i < 30; i++) {
+            nebula.push({
+                x: Math.random() * W,
+                y: Math.random() * H,
+                r: 40 + Math.random() * 150,
+                color: `hsla(${200 + Math.random() * 60}, 70%, 40%, ${0.02 + Math.random() * 0.04})`
+            });
+        }
+
+        let time = 0;
+
+        function drawBg() {
+            time += 0.005;
+
+            // Bersihkan dengan gradasi gelap
+            const grad = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, Math.max(W, H) * 0.9);
+            grad.addColorStop(0, '#0b1426');
+            grad.addColorStop(1, '#03050b');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+
+            // --- Nebula (awan warna) ---
+            nebula.forEach(n => {
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+                ctx.fillStyle = n.color;
+                ctx.fill();
+            });
+
+            // --- Orbit planet (garis tipis) ---
+            ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+            ctx.lineWidth = 0.8;
+            planets.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, p.dist, 0, 2 * Math.PI);
+                ctx.stroke();
+            });
+
+            // --- Bintang berkilau ---
+            stars.forEach(s => {
+                const twinkle = 0.6 + 0.4 * Math.sin(time * s.twinkleSpeed + s.phase);
+                const alpha = s.brightness * twinkle;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, 2 * Math.PI);
+                ctx.fillStyle = `rgba(255, 255, 245, ${alpha})`;
+                ctx.fill();
+
+                // Glow kecil untuk bintang terang
+                if (s.r > 1.2) {
+                    ctx.shadowColor = 'rgba(200, 220, 255, 0.2)';
+                    ctx.shadowBlur = 10;
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+            });
+
+            // --- Matahari (dengan glow) ---
+            const gradSun = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunRadius * 3);
+            gradSun.addColorStop(0, '#fff7e0');
+            gradSun.addColorStop(0.3, '#ffd966');
+            gradSun.addColorStop(0.7, '#f9a825');
+            gradSun.addColorStop(1, 'rgba(255, 150, 0, 0)');
+            ctx.shadowColor = 'rgba(255, 200, 100, 0.5)';
+            ctx.shadowBlur = 60;
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, sunRadius * 2.5, 0, 2 * Math.PI);
+            ctx.fillStyle = gradSun;
+            ctx.fill();
+
+            // Inti matahari
+            ctx.shadowBlur = 80;
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, sunRadius, 0, 2 * Math.PI);
+            ctx.fillStyle = '#fff4d6';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // --- Planet dengan orbit ---
+            planets.forEach(p => {
+                p.angle += p.speed;
+                const x = sunX + p.dist * Math.cos(p.angle);
+                const y = sunY + p.dist * Math.sin(p.angle);
+
+                // Bayangan planet (glow)
+                ctx.shadowColor = 'rgba(255,255,240,0.15)';
+                ctx.shadowBlur = 20;
+
+                // Lingkaran planet
+                ctx.beginPath();
+                ctx.arc(x, y, p.size, 0, 2 * Math.PI);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+
+                // Tambahan ring untuk Saturnus
+                if (p.color === '#e3d5ca') { // Saturnus
+                    ctx.shadowBlur = 0;
+                    ctx.strokeStyle = 'rgba(210, 190, 170, 0.3)';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.ellipse(x, y, p.size * 1.6, p.size * 0.4, p.angle, 0, 2 * Math.PI);
+                    ctx.stroke();
+                }
+
+                // Glow kecil
+                ctx.shadowBlur = 0;
+
+                // Nama planet (opsional) - kecil
+                ctx.fillStyle = 'rgba(255,255,255,0.15)';
+                ctx.font = '9px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(p.color === '#d4a373' ? '☿' : 
+                             p.color === '#e9c46a' ? '♀' : 
+                             p.color === '#6a994e' ? '🌍' : 
+                             p.color === '#bc6c25' ? '♂' : 
+                             p.color === '#d4a373' && p.size > 20 ? '♃' : 
+                             p.color === '#e3d5ca' ? '♄' : 
+                             p.color === '#a7c957' ? '♅' : '♆', x, y + p.size + 12);
+            });
+
+            // Reset shadow
+            ctx.shadowBlur = 0;
+            ctx.shadowColor = 'transparent';
+
+            // --- Efek cahaya dari matahari (lensa) ---
+            const gradLens = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunRadius * 6);
+            gradLens.addColorStop(0, 'rgba(255, 200, 100, 0.03)');
+            gradLens.addColorStop(1, 'rgba(255, 200, 100, 0)');
+            ctx.fillStyle = gradLens;
+            ctx.fillRect(0, 0, W, H);
+
+            requestAnimationFrame(drawBg);
+        }
+
+        drawBg();
+
+        // ========================
+        // 2. JAM DIGITAL
+        // ========================
+        const jamSpan = document.getElementById('jam');
+        const menitSpan = document.getElementById('menit');
+        const detikSpan = document.getElementById('detik');
+        const periodeLabel = document.getElementById('periodeLabel');
+        const tanggalLabel = document.getElementById('tanggalLabel');
+
+        const namaHari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+        const namaBulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+        function pad(n) { return String(n).padStart(2, '0'); }
+
+        function updateJam() {
+            const now = new Date();
+            let jam24 = now.getHours();
+            const menit = now.getMinutes();
+            const detik = now.getSeconds();
+
+            let jam12 = jam24 % 12;
+            if (jam12 === 0) jam12 = 12;
+            const periode = jam24 >= 12 ? 'PM' : 'AM';
+
+            jamSpan.textContent = pad(jam12);
+            menitSpan.textContent = pad(menit);
+            detikSpan.textContent = pad(detik);
+            periodeLabel.textContent = periode;
+
+            const hari = namaHari[now.getDay()];
+            const tgl = now.getDate();
+            const bulan = namaBulan[now.getMonth()];
+            const tahun = now.getFullYear();
+            tanggalLabel.textContent = `${hari}, ${tgl} ${bulan} ${tahun}`;
+        }
+
+        updateJam();
+        setInterval(updateJam, 1000);
+    </script>
+</body>
+</html>
